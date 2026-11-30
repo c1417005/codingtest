@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ABC485 C 解説</title>
+<style>
+  body { font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.8; color: #222; }
+  h1 { font-size: 1.4em; border-bottom: 2px solid #333; }
+  h2 { font-size: 1.15em; margin-top: 2em; border-left: 5px solid #4a7; padding-left: 8px; }
+  h3 { font-size: 1.02em; margin-top: 1.4em; }
+  pre { background: #f5f5f5; padding: 10px 12px; overflow-x: auto; border-radius: 4px; line-height: 1.5; }
+  code { font-family: Consolas, monospace; }
+  .note { background: #fff8e0; padding: 8px 12px; border-radius: 4px; }
+  table.v { border-collapse: collapse; margin: 8px 0; }
+  table.v td, table.v th { border: 1px solid #bbb; min-width: 34px; text-align: center; padding: 3px 6px; font-family: Consolas, monospace; }
+  table.v th { background: #eee; font-weight: normal; }
+  td.idx { cursor: pointer; }
+  td.sel { background: #ffd54f !important; font-weight: bold; }
+  td.tgt { background: #81c784 !important; }
+  td.run { background: #e3f2fd; }
+  #info { min-height: 3em; }
+  input[type=text] { width: 340px; font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<h1>ABC485 C 解説（C2.py ベース）</h1>
+<p class="note"><a href="https://atcoder.jp/contests/abc485/tasks/abc485_c">ABC485 C - Different Neighbor</a>（300点）<br>
+数直線上の点 1..N に色 C_i がついている。各点 i について、<b>色が異なる点のうち最も近いものまでの距離</b>を出力する。<br>
+制約：2 ≤ N ≤ 3×10<sup>5</sup>、1 ≤ C_i ≤ N、<b>C に現れる値は2種類以上</b>。<br>
+入力例1：<code>1 1 2 3 3 3</code> → 出力 <code>2 1 1 1 2 3</code><br>
+（問題は1始まり、コードは0始まりで書いています。距離は添字の差なので、どちらで数えても答えは変わりません。）</p>
+
+<h2>① 目的</h2>
+<p>やりたいことは、各位置 i について「<b>自分と違う色の点のうち、一番近いものまでの距離</b>」を求めることです。</p>
+<p>ここで、答えを求める前に「答えになりうる点はどこにあるのか」を先に考えます。
+これが分かれば、その点との距離を計算するだけで済むからです。</p>
+<p>点 i から左に向かって1つずつ見ていく場面を想像してください。
+i と同じ色の点が続いている間は、どれも「違う色」ではないので答えになりません。
+初めて色が変わった点が、左側で一番近い「違う色の点」です。
+右に向かって見ていく場合もまったく同じで、初めて色が変わった点が右側の候補になります。</p>
+<p>ここで、i と同じ色が途切れずに続いているひとかたまりの区間を<b>ラン</b>と呼ぶことにします。
+すると「左側の候補」は<b>ランの左端のさらに1つ左</b>、「右側の候補」は<b>ランの右端のさらに1つ右</b>と言い換えられます。
+答えはこの2点のうち近い方までの距離であり、それより遠くを調べる必要はありません。</p>
+<p>したがって、この問題は<b>「各 i について、i が属するランの左端と右端を知る」</b>ことができれば解けます。
+以降の説明はすべて、この左端と右端をどう速く求めるかに向かっています。</p>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>素直な方法では間に合わない</h3>
+<p>C.py 冒頭のメモにあるように、各 i から左右へ1歩ずつ色が変わるまで探す方法がまず思いつきます。
+この方法は答えとしては正しいのですが、ランが長いときに時間がかかります。</p>
+<p>例えば <code>1 2 2 2 … 2 2 1</code> のように、真ん中に同じ色が長く続く配列を考えます。
+真ん中のランに含まれる点は、どれも左右の端に届くまで何歩も歩く必要があり、1点あたり最大で N 歩程度かかります。
+それが N 点ぶんあるので、全体ではおよそ N × N、つまり <b>O(N²)</b> の計算量になります。</p>
+<p>この問題では N が最大 3×10<sup>5</sup> なので、N² は約 10<sup>10</sup> 回になります。
+Python で1秒間に処理できるのはおおよそ 10<sup>7</sup> 回程度なので、2秒の制限には到底間に合いません。
+計算量を O(N) か O(N log N) まで落とす必要がある、というのがここから分かることです。</p>
+
+<h3>無駄の正体：同じランの点は同じ境界を何度も探している</h3>
+<p>素直な方法の何が無駄なのかを考えます。
+同じランに属する点は、左右に探していったときにたどり着く境界がすべて同じです。
+例えば <code>3 3 1 1 1 2</code> の「1 1 1」の3点は、どれも左は位置1（色3）、右は位置5（色2）にたどり着きます。
+にもかかわらず、素直な方法では3点それぞれが同じ境界を一から探し直しています。これが無駄です。</p>
+<p>そこで、「ランの左端」を位置ごとに記録した配列 <code>L</code> を考えます。
+位置 i の左隣 i−1 が同じ色なら、i と i−1 は同じランに属しているので、ランの左端も同じです。
+つまり <code>L[i] = L[i-1]</code> と、<b>1つ前の結果をそのまま引き継げます</b>。
+左隣が違う色なら、i 自身がランの始まりなので <code>L[i] = i</code> です。
+こうすると、左から右へ1回なめるだけで全員の左端が分かります。</p>
+<p>このように「前の位置で計算した結果を使って、今の位置の結果を決める」考え方は動的計画法（DP）と同じ形です。
+C.py のメモで「dpっぽく解く」と書いていたのは、まさにこの発想です。</p>
+<p>右端の配列 <code>R</code> も同様に、右隣が同じ色なら <code>R[i] = R[i+1]</code> と引き継げます。
+ただし今度は右隣の結果を使うので、右から左へ回す必要があります。</p>
+<p>計算量は、左からの走査で O(N)、右からの走査で O(N)、各点の答えの計算で O(N) なので、合計 <b>O(N)</b> です。
+N = 3×10<sup>5</sup> でも約 10<sup>6</sup> 回の操作で済み、制限時間に十分間に合います。</p>
+
+<h3>動かして確認</h3>
+<p>配列を入力して「計算」を押すと、L・R・答えの表が作られます。
+表の index か C の欄をクリックすると、その位置が属するラン（青）と、答えになった点（緑）が色付けされます。
+同じランの中のどこをクリックしても L と R の値が同じになっていることを確かめてみてください。</p>
+<p><input type="text" id="arr" value="1 1 2 3 3 3"> <button id="go">計算</button></p>
+<div id="view"></div>
+<div id="info"></div>
+
+<h2>③ コードの記述の解説</h2>
+<h3>ランの左端 L を作る</h3>
+<pre><code>L = [0] * N
+for i in range(1, N):
+    if C[i - 1] == C[i]:
+        L[i] = L[i - 1]   # 左隣と同じ色 → 同じラン。左端を引き継ぐ
+    else:
+        L[i] = i          # 左隣と違う色 → ここから新しいランが始まる</code></pre>
+<p>先頭の位置 0 には左隣がないので、必ずランの左端になります。
+<code>[0] * N</code> で初期化した時点で <code>L[0] = 0</code> が入っているため、ループは 1 から始めています。</p>
+<p>ループの中で <code>L[i - 1]</code> を参照していますが、左から順に回しているので、その時点で <code>L[i - 1]</code> はすでに正しい値になっています。
+引き継ぐ元の値が先に確定している順番で回す、というのがこの書き方の前提です。</p>
+<p>入力例1 <code>1 1 2 3 3 3</code> では <code>L = [0, 0, 2, 3, 3, 3]</code> になります。</p>
+
+<h3>ランの右端 R を作る</h3>
+<pre><code>R = [N - 1] * N
+for i in range(N - 2, -1, -1):
+    if C[i + 1] == C[i]:
+        R[i] = R[i + 1]   # 右隣と同じ色 → 右端を引き継ぐ
+    else:
+        R[i] = i          # 右隣と違う色 → ここでランが終わる</code></pre>
+<p>L と左右を反転させた形です。末尾の位置 N−1 は必ずランの右端なので、<code>[N - 1] * N</code> で初期化しておきます。</p>
+<p><code>R[i + 1]</code> を引き継ぐためには、右隣の値が先に確定していなければなりません。
+そのため <code>range(N - 2, -1, -1)</code> で右から左へ回しています。
+ここを左から回してしまうと、まだ計算していない値を引き継ぐことになり、正しい結果になりません。</p>
+<p>入力例1では <code>R = [1, 1, 2, 5, 5, 5]</code> になります。</p>
+
+<h3>左右の候補から答えを出す</h3>
+<pre><code>for i in range(N):
+    d = N                          # 比較用の大きな値
+    if L[i] > 0:                   # ランの左側に点がある
+        d = min(d, i - (L[i] - 1)) # 左の候補 L[i]-1 までの距離
+    if R[i] < N - 1:               # ランの右側に点がある
+        d = min(d, (R[i] + 1) - i) # 右の候補 R[i]+1 までの距離
+    ans.append(d)</code></pre>
+<p><code>L[i] - 1</code> はランの左端の1つ左の位置です。
+L の作り方から、この位置は必ず i と違う色になっています（同じ色だったらランに含まれているはずだからです）。
+同じ理由で、<code>R[i] + 1</code> も必ず違う色の点です。</p>
+<p><code>L[i] &gt; 0</code> の条件は、ランが配列の先頭まで続いている場合を除外するためのものです。
+その場合は左側に違う色の点が存在しないので、左の候補は使えません。
+<code>R[i] &lt; N - 1</code> も同様に、ランが末尾まで続いている場合を除外しています。</p>
+<p>距離の計算では、左の候補は i より小さく、右の候補は i より大きいことが分かっています。
+そのため「大きい添字 − 小さい添字」の順で書けば、<code>abs</code> を使わなくても正の値になります。</p>
+<p>初期値 <code>d = N</code> は、min を取るための比較用の値です。
+制約で「色は2種類以上」が保証されているので、どの i でも左右のどちらかには必ず候補があり、この N がそのまま出力されることはありません（実際の距離は最大でも N−1 です）。</p>
+<p>入力例1の位置 4（色3）で確認すると、L[4] = 3、R[4] = 5 です。
+左の候補は位置 2 で距離 4−2 = 2、右側は R[4] = 5 = N−1 なので候補がありません。
+よって答えは 2 となり、出力例の5番目の値と一致します。</p>
+
+<h2>④ チャンクとして覚えるべき考え方・コード</h2>
+<h3>考え方</h3>
+<ul>
+  <li><b>答えになりうる場所を先に絞り込む。</b>
+    「一番近い○○」を求める問題では、答えの候補が「境界のすぐ外側」などに限られていることが多いです。
+    候補が絞れれば、探索そのものを省けます。</li>
+  <li><b>各 i ごとに探すと遅いときは、隣の i の結果を使い回せないか考える。</b>
+    今回は「同じランの点は同じ境界を見ている」ので、1つ前の結果をそのまま引き継げました。
+    同じ値が続く区間で答えが共通になる構造は頻出です。</li>
+  <li><b>左からの情報と右からの情報を別々に前計算し、最後に組み合わせる。</b>
+    左右両方向を見る必要がある問題では、片方向ずつ配列を作ってから各 i で合わせる形がよく使えます。
+    引き継ぐ元が先に確定するよう、走査の向きを合わせることに注意します。</li>
+</ul>
+<h3>コードの型：ランの左端・右端の前計算</h3>
+<pre><code># L[i]: i を含む「同じ値が続く区間」の左端（左から回す）
+L = [0] * N
+for i in range(1, N):
+    L[i] = L[i - 1] if C[i - 1] == C[i] else i
+
+# R[i]: 同じ区間の右端（右から回す）
+R = [N - 1] * N
+for i in range(N - 2, -1, -1):
+    R[i] = R[i + 1] if C[i + 1] == C[i] else i</code></pre>
+<p>この2つの配列があれば、今回の「違う値までの距離」以外にも、ランの長さ <code>R[i] - L[i] + 1</code> や「i が属する区間の端」を O(1) で取り出せます。
+同じ値が続く区間に関する問題を見たら、まずこの前計算を思い出してください。</p>
+
+<script>
+let st = null;
+function compute(C) {
+  const N = C.length, L = Array(N).fill(0), R = Array(N).fill(N - 1), ans = [];
+  for (let i = 1; i < N; i++) L[i] = C[i - 1] === C[i] ? L[i - 1] : i;
+  for (let i = N - 2; i >= 0; i--) R[i] = C[i + 1] === C[i] ? R[i + 1] : i;
+  for (let i = 0; i < N; i++) {
+    let d = N;
+    if (L[i] > 0) d = Math.min(d, i - (L[i] - 1));
+    if (R[i] < N - 1) d = Math.min(d, R[i] + 1 - i);
+    ans.push(d);
+  }
+  return { C, L, R, ans, N };
+}
+function render(sel) {
+  const { C, L, R, ans, N } = st;
+  const row = (name, a, cls) => '<tr><th>' + name + '</th>' + a.map((v, i) => {
+    let c = cls || '';
+    if (sel !== undefined) {
+      if (i === sel) c += ' sel';
+      else if (i >= L[sel] && i <= R[sel]) c += ' run';
+      const d = ans[sel];
+      if ((i === L[sel] - 1 && sel - i === d) || (i === R[sel] + 1 && i - sel === d)) c += ' tgt';
+    }
+    return '<td class="' + c + '" data-i="' + i + '">' + v + '</td>';
+  }).join('') + '</tr>';
+  document.getElementById('view').innerHTML = '<table class="v">' +
+    row('index', [...Array(N).keys()], 'idx') + row('C', C, 'idx') +
+    row('L', L) + row('R', R) + row('ans', ans) + '</table>';
+  document.querySelectorAll('td.idx').forEach(td => td.onclick = () => {
+    const i = +td.dataset.i; render(i);
+    const left = L[i] > 0 ? `左の候補は位置 ${L[i] - 1}（距離 ${i - L[i] + 1}）` : '左の候補なし（ランが先頭まで続いている）';
+    const right = R[i] < N - 1 ? `右の候補は位置 ${R[i] + 1}（距離 ${R[i] + 1 - i}）` : '右の候補なし（ランが末尾まで続いている）';
+    document.getElementById('info').textContent =
+      `i=${i}: ラン [${L[i]}, ${R[i]}]。${left}、${right} → 答え ${ans[i]}`;
+  });
+}
+function go() {
+  const C = document.getElementById('arr').value.trim().split(/\s+/).filter(s => s).map(Number);
+  if (!C.length) return;
+  st = compute(C); document.getElementById('info').textContent = ''; render();
+}
+document.getElementById('go').onclick = go;
+go();
+</script>
+</body>
+</html>
