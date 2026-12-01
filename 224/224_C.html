@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC224 C - Triangle? 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+button{margin:.2em;padding:.3em .8em}
+svg text{font-size:12px}
+</style>
+</head>
+<body>
+<h1>ABC224 C - Triangle?</h1>
+
+<h2>① 目的</h2>
+<p>N 個の点から3点を選ぶ選び方のうち、三角形になる（＝<b>3点が一直線上に並ばない</b>）ものを数える。</p>
+<p>やることは2つ：</p>
+<ol>
+<li>3点の組をすべて、重複なく列挙する</li>
+<li>各組が一直線上にあるかを判定する（今回の質問の「斜め判定」）</li>
+</ol>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>計算量</h3>
+<p>N ≤ 300 なので、3点の組は最大 <sub>300</sub>C<sub>3</sub> ≈ 450万通り。全部調べても間に合う（Python で約1.5秒を確認済み）。</p>
+
+<h3>一直線の判定：傾きが等しいか</h3>
+<p>3点 P1(x1,y1), P2(x2,y2), P3(x3,y3) が一直線上にある ⇔ <b>P1→P2 の傾きと P1→P3 の傾きが等しい</b>。</p>
+<p>P1 からの差を <code>dx1 = x2-x1, dy1 = y2-y1, dx2 = x3-x1, dy2 = y3-y1</code> とおくと、傾きが等しいという条件は</p>
+<pre>dy1 / dx1 == dy2 / dx2</pre>
+<p>しかし、割り算のままだと2つ問題がある。</p>
+<ul>
+<li><b>縦に並ぶと dx = 0 で 0 除算</b>になる。</li>
+<li>座標が 10<sup>9</sup> 規模なので、<b>小数の誤差</b>で「等しいのに違う」と判定されうる。</li>
+</ul>
+<div class="box">
+両辺に <code>dx1 × dx2</code> を掛けて<b>割り算を消す</b>：<br>
+<code>dy1 / dx1 == dy2 / dx2</code> → <b><code>dx1 * dy2 == dy1 * dx2</code></b><br>
+これで整数の掛け算だけになり、0 除算も誤差も起きない。縦・横・斜めがすべてこの1本の式で判定できる。
+</div>
+<p>（この <code>dx1*dy2 - dy1*dx2</code> は「外積」と呼ばれ、3点で作る三角形の面積の2倍になる。面積 0 ⇔ 一直線、と覚えてもよい。）</p>
+
+<h2>③ コード</h2>
+<pre>N = int(input())
+X, Y = [], []
+for i in range(N):
+    x, y = map(int, input().split())
+    X.append(x)
+    Y.append(y)
+
+ans = 0
+for i in range(N):
+    for j in range(i+1, N):          # j は i より後ろだけ
+        dx1 = X[j] - X[i]
+        dy1 = Y[j] - Y[i]
+        for k in range(j+1, N):      # k は j より後ろだけ
+            dx2 = X[k] - X[i]
+            dy2 = Y[k] - Y[i]
+            if dx1 * dy2 != dy1 * dx2:   # 傾きが違う = 一直線でない
+                ans += 1
+
+print(ans)</pre>
+
+<h3>Q. j と k は N まで回していいの？</h3>
+<p><b>大丈夫。<code>range(a, N)</code> は N を含まず N-1 で止まるので、添字は 0〜N-1 の範囲に収まる。</b></p>
+<p>さらに、後ろの方で j や k の候補がなくなっても、<code>range</code> が空になって<b>ループが0回で終わるだけ</b>なので、エラーにはならない。N=4 で確かめる：</p>
+<table>
+<tr><th>i</th><th>j の範囲 range(i+1, 4)</th><th>k の範囲 range(j+1, 4)</th><th>できる組</th></tr>
+<tr><td>0</td><td>1, 2, 3</td><td>j=1 → 2,3<br>j=2 → 3<br>j=3 → <b>空</b></td><td>(0,1,2) (0,1,3) (0,2,3)</td></tr>
+<tr><td>1</td><td>2, 3</td><td>j=2 → 3<br>j=3 → <b>空</b></td><td>(1,2,3)</td></tr>
+<tr><td>2</td><td>3</td><td>j=3 → <b>空</b></td><td>なし</td></tr>
+<tr><td>3</td><td><b>空</b></td><td>—</td><td>なし</td></tr>
+</table>
+<p>合計 4 組 ＝ <sub>4</sub>C<sub>3</sub>。i, j, k が範囲外の添字（4 以上）になる場面は一度もない。</p>
+<p>元の C.py のように <code>i</code> を <code>range(N-2)</code>、<code>j</code> を <code>range(i+1, N-1)</code> と上限を絞っても結果は同じ（空になるループを最初から回さないだけ）。どちらでもよいが、<b>上限を全部 N にそろえておく方が、「どこまで回すか」を毎回計算しなくてよいのでミスが減る</b>。</p>
+
+<h3>今の C.py でつまずいている点</h3>
+<div class="ng">
+<ul>
+<li><b>判定が縦・横の並びしか見ていない</b>：<code>X が3つとも同じ</code>（縦一列）と <code>Y が3つとも同じ</code>（横一列）だけを調べているので、(0,0),(1,1),(2,2) のような斜めの並びを三角形と数えてしまう。→ 傾きの式に置き換える。</li>
+<li><b>条件の組み立て</b>：<code>not 縦 or not 横</code> は「縦でない、または横でない」なので、縦一列の3点も「横ではない」ので数えてしまう。正しくは <code>not (縦 or 横)</code>。ただし上の式に置き換えれば不要。</li>
+<li><b>ループの範囲</b>：<code>range(1,N-1)</code>, <code>range(2,N)</code> だと i=j=k のような同じ点の組や、同じ組を順番違いで何度も数える。<code>j</code> は <code>i+1</code> から、<code>k</code> は <code>j+1</code> から始めると、各組がちょうど1回ずつ出てくる。</li>
+</ul>
+</div>
+
+<h3>入力例1で判定を見る</h3>
+<p>点：1(0,1) 2(1,3) 3(1,1) 4(-1,-1)。ボタンで組を切り替える。</p>
+<div id="btns"></div>
+<svg id="fig" width="300" height="260" viewBox="0 0 300 260"></svg>
+<div id="view"></div>
+<script>
+const P=[[0,1],[1,3],[1,1],[-1,-1]];
+const tri=[];
+for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)for(let k=j+1;k<4;k++)tri.push([i,j,k]);
+const sx=x=>150+x*50, sy=y=>200-y*40;
+function draw(t){
+  const [i,j,k]=tri[t];
+  const dx1=P[j][0]-P[i][0],dy1=P[j][1]-P[i][1],dx2=P[k][0]-P[i][0],dy2=P[k][1]-P[i][1];
+  const a=dx1*dy2,b=dy1*dx2,ok=a!==b;
+  let h=`<line x1="0" y1="${sy(0)}" x2="300" y2="${sy(0)}" stroke="#ccc"/><line x1="${sx(0)}" y1="0" x2="${sx(0)}" y2="260" stroke="#ccc"/>`;
+  h+=`<polygon points="${[i,j,k].map(p=>sx(P[p][0])+","+sy(P[p][1])).join(" ")}" fill="${ok?"#cfe8ff":"none"}" stroke="${ok?"#36c":"#d33"}" stroke-width="2"/>`;
+  P.forEach((p,n)=>{h+=`<circle cx="${sx(p[0])}" cy="${sy(p[1])}" r="5" fill="${[i,j,k].includes(n)?"#000":"#bbb"}"/><text x="${sx(p[0])+7}" y="${sy(p[1])-6}">${n+1}(${p[0]},${p[1]})</text>`;});
+  document.getElementById("fig").innerHTML=h;
+  document.getElementById("view").innerHTML=
+   `<p>組 {${i+1},${j+1},${k+1}}：dx1=${dx1}, dy1=${dy1}, dx2=${dx2}, dy2=${dy2}<br>
+   dx1*dy2 = ${a}、dy1*dx2 = ${b} → ${ok?"<b>違う → 三角形（数える）</b>":"<b style='color:#d33'>等しい → 一直線（数えない）</b>"}</p>`;
+}
+tri.forEach((t,n)=>{const b=document.createElement("button");b.textContent=`{${t.map(x=>x+1)}}`;b.onclick=()=>draw(n);document.getElementById("btns").appendChild(b);});
+draw(0);
+</script>
+<p>{1,2,4} だけが一直線（傾き 2）で、答えは 3。</p>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 3点が一直線か ⇔ 傾きが等しいか ⇔ 掛け算の形で比較</b>
+<pre>dx1 * dy2 == dy1 * dx2</pre>
+<b>2. 割り算の比較は、分母を払って掛け算にする</b><br>
+0 除算と小数誤差を同時に消せる。傾きに限らず「a/b == c/d → a*d == b*c」は頻出。
+<br><br>
+<b>3. 重複なしの組の列挙は「次は前より後ろから」</b>
+<pre>for i in range(N):
+    for j in range(i+1, N):
+        for k in range(j+1, N):</pre>
+</div>
+</body>
+</html>

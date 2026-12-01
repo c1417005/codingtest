@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC222 C - Swiss-System Tournament 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+button{margin:.2em;padding:.3em .8em}
+.pair0{background:#dfefff}.pair1{background:#e6ffe0}
+</style>
+</head>
+<body>
+<h1>ABC222 C - Swiss-System Tournament</h1>
+
+<h2>① 目的</h2>
+<p>2N 人が M ラウンドじゃんけんをする。各ラウンドの対戦相手は「その時点の順位」で決まる（1位vs2位、3位vs4位…）。
+順位は <b>勝数が多い順、同じなら番号が小さい順</b>。M ラウンド後の順位を出力する。</p>
+<p>つまり、やることは毎ラウンド次の3つの繰り返しだけ：</p>
+<ol>
+<li>今の順位表から、隣同士をペアにする</li>
+<li>ペアごとにじゃんけんして、勝った人の勝数を +1</li>
+<li>勝数と番号で順位表を並べ直す</li>
+</ol>
+<p>この3つを素直に書くために「何をデータとして持つか」が本題。</p>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>計算量</h3>
+<p>N ≤ 50, M ≤ 100。1ラウンドで ソート O(N log N) ＋ 対戦 O(N)。全体で O(M·N log N) ≒ 数万回。シミュレーションをそのまま書けば十分。</p>
+
+<h3>データ構造：「人の情報」と「並び順」を分けて持つ</h3>
+<div class="box">
+<b>win[i]</b>：人 i の勝数（番号 → 勝数）。人の番号で引く表。<br>
+<b>order</b>：順位表。<code>order[0]</code> が今の1位の<b>人の番号</b>。<br>
+ソートするのは <b>order だけ</b>。win は並べ替えない。
+</div>
+<p>こう分けると、</p>
+<ul>
+<li>「k 番目のペアは誰と誰？」→ <code>order[2k]</code> と <code>order[2k+1]</code></li>
+<li>「その人の勝数は？」→ <code>win[その人]</code></li>
+<li>「その人の r ラウンド目の手は？」→ <code>A[その人][r]</code></li>
+</ul>
+<p>と、全部「人の番号」を介して引ける。番号が全ての情報をつなぐ鍵になる。</p>
+
+<h3>ソートのキー</h3>
+<p>「勝数の<b>多い</b>順、同じなら番号の<b>小さい</b>順」は、<code>(-win[x], x)</code> というタプルを昇順ソートすれば一発。
+タプルは先頭から比較されるので、第1キー・第2キーがそのまま書ける。勝数は大きい方を前にしたいのでマイナスを付けて昇順に揃える。</p>
+
+<h3>じゃんけんの判定</h3>
+<p>勝ちパターンは3通りしかないので、<b>「勝つ組み合わせ」を集合で列挙</b>するのが一番ミスしにくい。</p>
+<pre>beats = {('G','C'), ('C','P'), ('P','G')}   # (勝つ手, 負ける手)</pre>
+<ul>
+<li><code>(ha, hb) in beats</code> → a の勝ち</li>
+<li><code>(hb, ha) in beats</code> → b の勝ち</li>
+<li>どちらでもない → あいこ（何もしない）</li>
+</ul>
+
+<h2>③ コード</h2>
+<pre>N, M = map(int, input().split())
+A = [input() for _ in range(2*N)]          # A[人][ラウンド] = その人の手
+
+beats = {('G','C'), ('C','P'), ('P','G')}  # (勝つ手, 負ける手)
+win = [0] * (2*N)                          # win[人] = 勝数
+order = list(range(2*N))                   # 順位表（最初は番号順）
+
+for r in range(M):                         # ラウンドのループ
+    for k in range(N):                     # ペアのループ
+        a = order[2*k]                     # 順位 2k   の人
+        b = order[2*k + 1]                 # 順位 2k+1 の人
+        ha = A[a][r]
+        hb = A[b][r]
+        if (ha, hb) in beats:
+            win[a] += 1
+        elif (hb, ha) in beats:
+            win[b] += 1
+    order.sort(key=lambda x: (-win[x], x)) # ラウンド後に順位表を更新
+
+for p in order:
+    print(p + 1)                           # 0始まり → 1始まり</pre>
+
+<h3>今の C.py でつまずいている点</h3>
+<div class="ng">
+<ul>
+<li><b>ループが「人」単位になっている</b>：外側は「ラウンド r」、内側は「ペア k」の二重ループにする。</li>
+<li><b>ペアを番号で作っている</b>：<code>hands[2*i-1]</code> と <code>hands[2*i]</code> は番号の隣同士。対戦は<b>順位</b>の隣同士なので <code>order[2k]</code>, <code>order[2k+1]</code> を使う。</li>
+<li><b>手の文字列全体を比べている</b>：<code>hands[x]</code> は M 文字の文字列。そのラウンドの手は <code>hands[x][r]</code>。</li>
+<li><b><code>&gt;</code> で勝ち負けを判定している</b>：文字列の大小は辞書順（'C'&lt;'G'&lt;'P'）でじゃんけんとは無関係。勝ちパターンを明示する。</li>
+<li>範囲：<code>i</code> が 2N 近くまで動くと <code>2*i</code> が範囲外になる。</li>
+</ul>
+</div>
+
+<h3>入力例1で動きを追う</h3>
+<p>N=2, M=3 / 手：1:GCP 2:PPP 3:CCC 4:PPC。色が同じ2人が対戦ペア。</p>
+<div>
+<button onclick="go(-1)">◀ 前</button><button onclick="go(1)">次 ▶</button>
+<span id="lbl"></span>
+</div>
+<div id="view"></div>
+<script>
+const H=["GCP","PPP","CCC","PPC"];
+const beats=new Set(["GC","CP","PG"]);
+const states=[];
+let win=[0,0,0,0],order=[0,1,2,3];
+states.push({t:"開始時（ラウンド1の対戦表）",order:[...order],win:[...win],log:[]});
+for(let r=0;r<3;r++){
+  const log=[];
+  for(let k=0;k<2;k++){
+    const a=order[2*k],b=order[2*k+1],ha=H[a][r],hb=H[b][r];
+    let res="あいこ";
+    if(beats.has(ha+hb)){win[a]++;res=(a+1)+" の勝ち";}
+    else if(beats.has(hb+ha)){win[b]++;res=(b+1)+" の勝ち";}
+    log.push(`人${a+1}(${ha}) vs 人${b+1}(${hb}) → ${res}`);
+  }
+  order.sort((x,y)=>(win[y]-win[x])||(x-y));
+  states.push({t:`ラウンド${r+1}終了後（ソート済み）`,order:[...order],win:[...win],log});
+}
+let cur=0;
+function go(d){cur=Math.max(0,Math.min(states.length-1,cur+d));draw();}
+function draw(){
+  const s=states[cur];
+  document.getElementById("lbl").textContent=s.t;
+  let h="";
+  if(s.log.length)h+="<p>このラウンドの対戦：<br>"+s.log.join("<br>")+"</p>";
+  h+="<table><tr><th>順位 (order の添字)</th><th>人 order[i]</th><th>win[人]</th></tr>";
+  s.order.forEach((p,i)=>{h+=`<tr class="pair${Math.floor(i/2)%2}"><td>${i}</td><td>${p+1}</td><td>${s.win[p]}</td></tr>`;});
+  h+="</table>";
+  if(cur===states.length-1)h+="<p>出力：3 1 2 4（入力例1の答えと一致）</p>";
+  document.getElementById("view").innerHTML=h;
+}
+draw();
+</script>
+
+<h3>Q. 勝数と順位は辞書で持つべき？</h3>
+<p><b>勝数は辞書でも動く。順位は辞書に向かない。</b></p>
+<ul>
+<li><b>勝数</b>：キーが 0〜2N-1 の連番なので、<code>{x: 0 for x in range(2*N)}</code> と <code>[0]*(2*N)</code> は同じように使える。<code>win[a] += 1</code> の書き方も同じ。連番ならリストのほうが短くて速い。</li>
+<li><b>順位</b>：必要なのは「何番目が誰か」という<b>並び</b>。辞書は並べ替えて「2k 番目」を取り出す用途には向かないので、番号のリストで持つ。</li>
+</ul>
+<pre>win = {x: 0 for x in range(2*N)}           # 辞書版でも可
+order = sorted(win, key=lambda x: (-win[x], x))  # 順位はリストで作る</pre>
+<p><b>使い分け</b>：キーが 0 から始まる連番の整数 → リスト。キーが飛び飛びの値や文字列（名前、10<sup>9</sup> までの値など）→ 辞書。</p>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 「データ」と「並び順」を分ける</b><br>
+人ごとの情報（勝数など）は番号で引く配列に置き、順位は「番号のリスト」で別に持つ。並べ替えるのは番号のリストだけ。
+<pre>order.sort(key=lambda x: (-win[x], x))</pre>
+<b>2. 複数条件ソートはタプルキー</b><br>
+「A の降順、同じなら B の昇順」→ <code>key=(-A, B)</code>。
+<br><br>
+<b>3. 少数パターンの勝敗は集合で列挙</b><br>
+大小比較や if の羅列より、<code>beats = {(勝ち,負け), ...}</code> と書いて <code>in</code> で判定。
+<br><br>
+<b>4. シミュレーションはループの単位を先に決める</b><br>
+「時間（ラウンド）」が外側、「その時間内でやる操作（ペア）」が内側。何が何回繰り返されるかを先に日本語で書いてからコードにする。
+</div>
+</body>
+</html>

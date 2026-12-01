@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC223 C - Doukasen 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+button{margin:.2em;padding:.3em .8em}
+svg text{font-size:12px}
+</style>
+</head>
+<body>
+<h1>ABC223 C - Doukasen</h1>
+
+<h2>① 目的</h2>
+<p>長さ A<sub>i</sub>、燃える速さ B<sub>i</sub> の導火線が N 本つながっている。両端に同時に火をつけたとき、火がぶつかる位置（左端から何 cm か）を求める。</p>
+<p>難しいのは、<b>区間ごとに速さが違う</b>こと。「長さの真ん中」でぶつかるとは限らない。そのため、ぶつかる場所を長さだけから直接求めることはできない。</p>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>「長さ」ではなく「時間」で考える</h3>
+<div class="box">
+導火線 i を燃やし切るのにかかる時間は <b>A<sub>i</sub> / B<sub>i</sub> 秒</b>。<br>
+全体を左から1つの火で燃やし切る時間を <b>T = Σ A<sub>i</sub>/B<sub>i</sub></b> とする。<br>
+両端から燃やすと、2つの火は <b>T/2 秒後</b>にぶつかる。
+</div>
+<h3>なぜ T/2 秒後にぶつかるのか</h3>
+<p><b>導火線を「時間の物差し」で描き直すと、どこでも同じ速さで燃える1本の導火線になるから。</b></p>
+<p>ポイントは、ある場所が燃える速さは<b>その場所の B<sub>i</sub> だけで決まる</b>こと。左の火が来ても右の火が来ても、導火線 i の 1cm は 1/B<sub>i</sub> 秒で燃える。<br>
+そこで各導火線を、長さ A<sub>i</sub> cm の代わりに「燃え尽きるのにかかる時間」A<sub>i</sub>/B<sub>i</sub> の幅で描き直す（入力例2）：</p>
+<table>
+<tr><th></th><th>導火線1</th><th>導火線2</th><th>導火線3</th><th>合計</th></tr>
+<tr><td>長さで描く (cm)</td><td>1</td><td>2</td><td>3</td><td>6</td></tr>
+<tr><td>時間で描く (秒)</td><td>1/3</td><td>1</td><td>3</td><td>T = 13/3</td></tr>
+</table>
+<p>時間で描いた図の上では、どちらの火も<b>1秒に1目盛り</b>進む（燃やすのに1秒かかる部分を1秒で燃やすので）。
+つまり「長さ T の1本の導火線を、両端から<b>同じ速さ</b>で燃やす」問題になる。同じ速さなら真ん中でぶつかるので、T/2 秒後。</p>
+<p>確認：T/2 = 13/6 ≈ 2.167 秒。</p>
+<ul>
+<li>左の火：導火線1（1/3秒）→ 導火線2（1秒）を燃やし切り、残り 0.833 秒で導火線3に 0.833cm 進む。</li>
+<li>右の火：導火線3（速さ1）を 2.167 秒で 2.167cm 進む。</li>
+<li>導火線3で 0.833 + 2.167 = 3cm ＝ ちょうど全長。ここでぶつかる。</li>
+</ul>
+<p>このように<b>時間に直すと、速さがバラバラでも「時間の真ん中」は決まる</b>。後は、左の火が T/2 秒でどこまで進むかを求めればよい。</p>
+
+<h3>左の火を T/2 秒ぶん進める</h3>
+<p>残り時間 t = T/2 を持って、左から順に導火線を見ていく。</p>
+<ul>
+<li>t ≥ A<sub>i</sub>/B<sub>i</sub>：この導火線は燃やし切れる。位置に A<sub>i</sub> を足し、t から A<sub>i</sub>/B<sub>i</sub> を引いて次へ進む。</li>
+<li>t &lt; A<sub>i</sub>/B<sub>i</sub>：この導火線の途中で止まる。残り t 秒で進めるのは t × B<sub>i</sub> cm。これを足して終わり。</li>
+</ul>
+
+<h3>計算量</h3>
+<p>和を求めるのに O(N)、左から進めるのに O(N)。N ≤ 10<sup>5</sup> で十分間に合う。答えは小数なので float で計算する（誤差 10<sup>-5</sup> まで許されるので問題ない）。</p>
+
+<h2>③ コード</h2>
+<pre>N = int(input())
+A, B = [], []
+for i in range(N):
+    a, b = map(int, input().split())
+    A.append(a)
+    B.append(b)
+
+# 全体を燃やす時間 T の半分 = ぶつかるまでの時間
+t = sum(A[i] / B[i] for i in range(N)) / 2
+
+ans = 0                      # 左の火の位置（左端から cm）
+for i in range(N):
+    need = A[i] / B[i]       # 導火線 i を燃やし切る時間
+    if t >= need:            # 燃やし切れる
+        t -= need
+        ans += A[i]
+    else:                    # この導火線の途中でぶつかる
+        ans += t * B[i]
+        break
+
+print(ans)</pre>
+
+<h3>入力例2で動きを追う</h3>
+<p>導火線：(1cm, 3cm/s), (2cm, 2cm/s), (3cm, 1cm/s)。各導火線の幅は長さに、色の濃さは遅さに対応する。</p>
+<div><button onclick="go(-1)">◀ 前</button><button onclick="go(1)">次 ▶</button></div>
+<svg id="fig" width="620" height="80" viewBox="0 0 620 80"></svg>
+<div id="view"></div>
+<script>
+const A=[1,2,3],B=[3,2,1],S=100,X0=10;
+const T=A.reduce((s,a,i)=>s+a/B[i],0);
+const steps=[];
+let t=T/2,pos=0;
+steps.push({pos:0,msg:`T = 1/3 + 2/2 + 3/1 = ${T.toFixed(4)} 秒。ぶつかるのは T/2 = ${(T/2).toFixed(4)} 秒後。残り t = ${t.toFixed(4)}`});
+for(let i=0;i<A.length;i++){
+  const need=A[i]/B[i];
+  if(t>=need){t-=need;pos+=A[i];steps.push({pos,msg:`導火線${i+1}：必要 ${need.toFixed(4)} 秒 ≤ t → 燃やし切る。位置 ${pos}、残り t = ${t.toFixed(4)}`});}
+  else{pos+=t*B[i];steps.push({pos,msg:`導火線${i+1}：必要 ${need.toFixed(4)} 秒 &gt; t → 途中で止まる。t × B = ${t.toFixed(4)} × ${B[i]} 進んで位置 ${pos.toFixed(6)}（答え）`});break;}
+}
+let cur=0;
+function go(d){cur=Math.max(0,Math.min(steps.length-1,cur+d));draw();}
+function draw(){
+  const s=steps[cur];let x=X0,h="";
+  A.forEach((a,i)=>{const g=230-Math.round(120/B[i]);
+    h+=`<rect x="${x}" y="20" width="${a*S}" height="24" fill="rgb(255,${g},${g})" stroke="#555"/>`;
+    h+=`<text x="${x+a*S/2}" y="60" text-anchor="middle">A=${a}, B=${B[i]}</text>`;x+=a*S;});
+  const px=X0+s.pos*S;
+  h+=`<rect x="${X0}" y="20" width="${s.pos*S}" height="24" fill="#555" opacity=".35"/>`;
+  h+=`<line x1="${px}" y1="10" x2="${px}" y2="50" stroke="red" stroke-width="3"/>`;
+  h+=`<text x="${px}" y="10" text-anchor="middle" fill="red">${(+s.pos.toFixed(3))}</text>`;
+  document.getElementById("fig").innerHTML=h;
+  document.getElementById("view").innerHTML="<p>"+s.msg+"</p>";
+}
+draw();
+</script>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 速さが場所で変わるなら「時間」に変換する</b><br>
+長さ／速さ ＝ 時間。区間ごとの時間に直すと、時間は単純に足し算できる。
+<br><br>
+<b>2. 両側から同時に進むものは「全体の半分の時間」でぶつかる</b><br>
+両側の進む速さが違っても、時間で見ればちょうど半分になる。
+<br><br>
+<b>3. 「予算を消費しながら左から進む」ループ</b><br>
+残りの量（ここでは時間 t）を持ち、区間を丸ごと使えるなら引いて進む。使い切れない区間で端数を計算して break。
+<pre>for i in range(N):
+    if 残り &gt;= 区間のコスト:
+        残り -= 区間のコスト; 位置 += 区間の長さ
+    else:
+        位置 += 残りで進める分; break</pre>
+</div>
+</body>
+</html>
