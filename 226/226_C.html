@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC226 C - Martial artist 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+</style>
+</head>
+<body>
+<h1>ABC226 C - Martial artist</h1>
+<p>可読性のレビューは <code>226_C_review.md</code>。このページは正しさの問題。</p>
+
+<h2>① 目的</h2>
+<p>技 N を覚えるまでの最短時間を求める。</p>
+<p>答え ＝ <b>技 N に必要な技（前提の前提…も含む）の時間の合計</b>。</p>
+<p>必要な技は、どの順でも1回ずつ覚えればよい。不要な技は覚えない。</p>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>今の C.py の問題：共通の前提を2回足している</h3>
+<div class="ng">
+<p>今の式：<code>T_min[i] = T[i] + (前提それぞれの T_min の合計)</code></p>
+<p>前提どうしが同じ技を共有すると、その技を<b>重複して数える</b>。</p>
+</div>
+<p>例（全部 T=1）：</p>
+<pre>技1：前提なし
+技2：前提 1
+技3：前提 1
+技4：前提 2, 3</pre>
+<table>
+<tr><th>技</th><th>今の T_min</th><th>中身</th></tr>
+<tr><td>1</td><td>1</td><td>1</td></tr>
+<tr><td>2</td><td>2</td><td>1 + 2</td></tr>
+<tr><td>3</td><td>2</td><td>1 + 3</td></tr>
+<tr><td>4</td><td><b>5</b></td><td><b>1</b> + 2 + <b>1</b> + 3 + 4</td></tr>
+</table>
+<p>技1 が2回入っている。正解は 1,2,3,4 を1回ずつで <b>4</b>。</p>
+<p>実行して確認：今の C.py は 5 を出す。入力例1・2 は通るので気づきにくい。</p>
+
+<h3>正しい考え方：「必要な技」に印をつける</h3>
+<ol>
+<li>技 N に印をつける。</li>
+<li>印のある技の前提にも印をつける。</li>
+<li>印が増えなくなるまで繰り返す。</li>
+<li>印のある技の時間を合計する。</li>
+</ol>
+<p>印がすでにある技は2回目以降は無視する → 重複しない。</p>
+<p>これは「グラフをたどる」探索（DFS）。スタックに「これから前提を調べる技」を積んでいく。</p>
+
+<h3>計算量</h3>
+<p>各技に印をつけるのは1回だけ。前提の矢印も1回ずつ見る。O(N + ΣK) ≈ 4×10<sup>5</sup>。</p>
+<p>再帰で書くと深さが最大 2×10<sup>5</sup> になり Python では落ちやすい。スタック（リスト）で書く。</p>
+
+<h2>③ コード</h2>
+<pre>N = int(input())
+time = [0] * (N + 1)
+prereq = [[] for _ in range(N + 1)]
+for i in range(1, N + 1):
+    t, _, *a = map(int, input().split())
+    time[i] = t
+    prereq[i] = a
+
+needed = [False] * (N + 1)   # needed[i]: 技 i が必要か
+needed[N] = True
+stack = [N]                  # 前提をまだ調べていない技
+
+while stack:
+    skill = stack.pop()
+    for p in prereq[skill]:
+        if not needed[p]:    # 初めて見た技だけ
+            needed[p] = True
+            stack.append(p)
+
+print(sum(time[i] for i in range(1, N + 1) if needed[i]))</pre>
+<p>入力例1・2 と上の例（答え 4）で確認済み。</p>
+
+<h3>Q. 今の形のまま直せる？</h3>
+<p><b>「T_min に時間を足し上げる」形のままは無理。「Arts を1本のループで回す」形なら直せる。</b></p>
+
+<h4>足し上げが無理な理由</h4>
+<p>T_min[2] = 2 という<b>数だけ</b>では、「中に技1が入っている」ことが分からない。</p>
+<p>だから技4で T_min[2] と T_min[3] を足すとき、技1の重複を引けない。</p>
+<p>（「どの技が入っているか」を集合で持てば直るが、集合のコピーが重く N=2×10<sup>5</sup> では間に合わない。）</p>
+
+<h4>印の考え方（図）</h4>
+<p>矢印 A → B は「B を覚えるには A が先に必要」。</p>
+<p>やること：<b>技 N から矢印を逆にたどり、たどり着いた技に印をつける。</b></p>
+<p>印がついた技 ＝ 必要な技。印のない技は覚えなくてよい。</p>
+<p>例（N=5、全部 T=1）：1 前提なし／2 前提なし／3 ← 1／4 ← 1／5 ← 3, 4</p>
+<div><button onclick="mg(-1)">◀ 前</button><button onclick="mg(1)">次 ▶</button></div>
+<svg id="mark" width="440" height="230" viewBox="0 0 440 230">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#666"/></marker></defs>
+<g id="mk"></g></svg>
+<p id="mmsg"></p>
+<script>
+const nodes={1:[70,90],2:[70,190],3:[220,40],4:[220,140],5:[370,90]};
+const edges=[[1,3],[1,4],[3,5],[4,5]];
+const msteps=[
+ {cur:0,m:[5],t:"最初：技5（ゴール）に印。"},
+ {cur:5,m:[5,3,4],t:"技5を見る。印あり → 前提 3, 4 に印。"},
+ {cur:4,m:[5,3,4,1],t:"技4を見る。印あり → 前提 1 に印。"},
+ {cur:3,m:[5,3,4,1],t:"技3を見る。印あり → 前提 1 に印（もう付いている。そのまま）。"},
+ {cur:2,m:[5,3,4,1],t:"技2を見る。印なし → 何もしない。"},
+ {cur:1,m:[5,3,4,1],t:"技1を見る。印あり。前提なし。"},
+ {cur:0,m:[5,3,4,1],t:"終わり。印は 1, 3, 4, 5 → 合計 4。技1は1回だけ数える。"}
+];
+let mc=0;
+function mg(d){mc=Math.max(0,Math.min(msteps.length-1,mc+d));mdraw();}
+function mdraw(){
+ const s=msteps[mc];let h="";
+ edges.forEach(([a,b])=>{const[x1,y1]=nodes[a],[x2,y2]=nodes[b];const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),r=22;
+  h+=`<line x1="${x1+dx/L*r}" y1="${y1+dy/L*r}" x2="${x2-dx/L*r}" y2="${y2-dy/L*r}" stroke="#666" stroke-width="2" marker-end="url(#ah)"/>`;});
+ for(const k in nodes){const[x,y]=nodes[k];const on=s.m.includes(+k);
+  h+=`<circle cx="${x}" cy="${y}" r="20" fill="${on?"#ffd84d":"#fff"}" stroke="${s.cur==k?"#d33":"#333"}" stroke-width="${s.cur==k?4:1.5}"/>`;
+  h+=`<text x="${x}" y="${y+5}" text-anchor="middle" font-size="15">${k}</text>`;}
+ document.getElementById("mk").innerHTML=h;
+ document.getElementById("mmsg").textContent=`(${mc+1}/${msteps.length}) ${s.t}`;
+}
+mdraw();
+</script>
+<p>黄色 ＝ 印あり。赤枠 ＝ 今見ている技。</p>
+<p>ポイント：</p>
+<ul>
+<li>時間は足さない。<b>印をつけるだけ</b>。</li>
+<li>同じ技に2回印をつけても、印は1つのまま。→ 重複しない。</li>
+<li>時間は最後に、印のある技だけ1回ずつ足す。</li>
+</ul>
+
+<h4>ループを逆向きにすれば直せる</h4>
+<p>前提の番号は必ず自分より小さい。</p>
+<p>→ <b>N から 1 へ逆向きに</b>回せば、技 i を見る時点で「技 i が必要か」はもう決まっている。</p>
+<p>→ スタックなしで印をつけられる。</p>
+<pre>N = int(input())
+Arts = []
+for _ in range(N):
+    Ti,Ki,*Ai = map(int,input().split())
+    Arts.append([Ti,Ki,Ai])
+
+need = [False] * (N+1)     # T_min の代わり。need[技番号]
+need[N] = True
+
+for i in range(N-1, -1, -1):   # 逆向き。Arts[i] は技 i+1
+    if need[i+1]:
+        for j in Arts[i][2]:
+            need[j] = True     # 前提に印
+
+ans = 0
+for i in range(N):
+    if need[i+1]:
+        ans += Arts[i][0]
+
+print(ans)</pre>
+<p>入力例1・2 と上の例（答え 4）で確認済み。</p>
+<table>
+<tr><th>変えた所</th><th>前</th><th>後</th></tr>
+<tr><td>持つもの</td><td>T_min（時間の合計）</td><td>need（必要か）</td></tr>
+<tr><td>ループの向き</td><td>0 → N-1</td><td>N-1 → 0</td></tr>
+<tr><td>前提に対してやること</td><td>時間を足す</td><td>印をつける</td></tr>
+<tr><td>答え</td><td>T_min[N]</td><td>印のある技の時間の合計</td></tr>
+</table>
+<p>印は True を何度つけても True のまま → 重複しない。</p>
+
+<h3>上の例で追う（スタック版）</h3>
+<table>
+<tr><th>pop した技</th><th>前提</th><th>新しく印</th><th>stack</th></tr>
+<tr><td>—</td><td>—</td><td>4</td><td>[4]</td></tr>
+<tr><td>4</td><td>2, 3</td><td>2, 3</td><td>[2, 3]</td></tr>
+<tr><td>3</td><td>1</td><td>1</td><td>[2, 1]</td></tr>
+<tr><td>1</td><td>なし</td><td>—</td><td>[2]</td></tr>
+<tr><td>2</td><td>1</td><td><b>（印済みなので無視）</b></td><td>[]</td></tr>
+</table>
+<p>印：1, 2, 3, 4 → 合計 4。</p>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 「前提の合計を足し上げる」は共有で重複する</b><br>
+前提が木構造（共有なし）なら足し上げでよい。共有がありうるなら「集合」で考える。
+<br><br>
+<h4>Q. 木だとどんなケース？</h4>
+<p>木 ＝ <b>どの技も、使われる先が1つだけ</b>（矢印が出ていく先が1本）。</p>
+<p>共有あり ＝ 1つの技が<b>2つ以上の技の前提</b>になっている。</p>
+<svg width="640" height="200" viewBox="0 0 640 200">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#666"/></marker></defs>
+<text x="150" y="18" text-anchor="middle" font-size="14" font-weight="bold">木（足し上げで OK）</text>
+<text x="490" y="18" text-anchor="middle" font-size="14" font-weight="bold">共有あり（足し上げは NG）</text>
+<g id="g2"></g>
+</svg>
+<script>
+(function(){
+ const draw=(nodes,edges,hot)=>{let h="";
+  edges.forEach(([a,b])=>{const[x1,y1]=nodes[a],[x2,y2]=nodes[b];const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),r=20;
+   h+=`<line x1="${x1+dx/L*r}" y1="${y1+dy/L*r}" x2="${x2-dx/L*r}" y2="${y2-dy/L*r}" stroke="${hot.includes(a)?"#d33":"#666"}" stroke-width="2" marker-end="url(#ah2)"/>`;});
+  for(const k in nodes){const[x,y]=nodes[k];
+   h+=`<circle cx="${x}" cy="${y}" r="18" fill="${hot.includes(+k)?"#ffd0d0":"#fff"}" stroke="#333"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14">${k}</text>`;}
+  return h;};
+ const tree={1:[40,60],2:[40,150],3:[150,105],4:[150,180],5:[260,130]};
+ const sh={1:[380,105],3:[490,50],4:[490,160],5:[600,105]};
+ document.getElementById("g2").innerHTML=
+  draw(tree,[[1,3],[2,3],[3,5],[4,5]],[])+
+  draw(sh,[[1,3],[1,4],[3,5],[4,5]],[1]);
+})();
+</script>
+<table>
+<tr><th></th><th>木</th><th>共有あり</th></tr>
+<tr><td>入力</td><td>1 なし／2 なし／3 ← 1, 2／4 なし／5 ← 3, 4</td><td>1 なし／3 ← 1／4 ← 1／5 ← 3, 4</td></tr>
+<tr><td>技1の矢印</td><td>3 へ1本だけ</td><td>3 と 4 へ<b>2本</b></td></tr>
+<tr><td>足し上げ T_min[5]</td><td>1+(1+1+1)+1 = 5</td><td>1+(1+1)+(1+1) = 5</td></tr>
+<tr><td>正解</td><td>5（1〜5 全部）</td><td>4（1, 3, 4, 5）</td></tr>
+<tr><td>結果</td><td>一致</td><td><b>技1を2回数えてずれる</b></td></tr>
+</table>
+<p>木では、どの技からも技 N への道が<b>1本だけ</b>。だから足し上げても各技は1回しか通らない。</p>
+<p>共有ありでは、技1から技5への道が 1→3→5 と 1→4→5 の<b>2本</b>。道の数だけ数えてしまう。</p>
+<p>この問題の入力は共有がありうるので、印をつける方法が必要。</p>
+<br>
+<b>2. 必要なものを集める ＝ 印つき探索</b>
+<pre>visited[start] = True
+stack = [start]
+while stack:
+    v = stack.pop()
+    for nxt in g[v]:
+        if not visited[nxt]:
+            visited[nxt] = True
+            stack.append(nxt)</pre>
+<b>3. サンプルが通っても、「共有」「端」の小さい例を自分で作って試す</b>
+
+<h4>Q. エッジケースはどう考える？</h4>
+<p>エッジケース ＝ <b>自分のコードが間違えそうな入力</b>。</p>
+<p>次の3つの順に探す。</p>
+
+<p><b>手順1：自分の解法が「暗に仮定していること」を書き出し、それを破る入力を作る</b>（一番効く）</p>
+<table>
+<tr><th>問題</th><th>自分のコードの仮定</th><th>破る入力</th></tr>
+<tr><td>226</td><td>前提を足し上げても重複しない</td><td>1つの技が2つの技の前提（共有）</td></tr>
+<tr><td>225</td><td>+1 / +7 が全部合えば切り出せる</td><td>7 → 8 の折り返し</td></tr>
+<tr><td>224</td><td>一直線は縦か横だけ</td><td>(0,0) (1,1) (2,2) の斜め</td></tr>
+</table>
+<p>問い方：「このコードが正しいのは、入力が○○のときだけでは？」</p>
+
+<p><b>手順2：制約の端を入れる</b></p>
+<table>
+<tr><th>端</th><th>226 での例</th><th>何が起きうるか</th></tr>
+<tr><td>最小</td><td>N=1、K=0</td><td>ループが0回／空リスト</td></tr>
+<tr><td>最大</td><td>N=2×10<sup>5</sup>、T=10<sup>9</sup></td><td>時間切れ／再帰が深すぎる</td></tr>
+<tr><td>添字の端</td><td>i=0、i=N-1（225 の j=0）</td><td>IndexError／負の添字</td></tr>
+</table>
+
+<p><b>手順3：入力の「形」を変える</b></p>
+<p>226 のようなグラフなら：前提なし／一直線（1→2→3）／共有あり／ゴールに不要な技がある。</p>
+
+<div class="box">
+作った例は<b>小さく（N ≤ 5）</b>。答えを手で出して、コードの出力と比べる。<br>
+サンプルは「問題の意味を確認する例」。エッジケースまで入っているとは限らない。
+</div>
+</div>
+</body>
+</html>

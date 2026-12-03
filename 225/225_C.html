@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC225 C - Calendar Validator 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+.hl{background:#cfe8ff}.bad{background:#ffd0d0}
+</style>
+</head>
+<body>
+<h1>ABC225 C - Calendar Validator</h1>
+
+<h2>① 目的</h2>
+<p>1, 2, 3, … を 7 個ずつ折り返して並べた「カレンダー」A がある。与えられた N×M の表 B が、A の一部を向きを変えずに長方形で切り出したものかを判定する。</p>
+<p>B がカレンダーの切り出しであるための条件は2つ：</p>
+<ol>
+<li><b>中身の条件</b>：右に1つ進むと +1、下に1つ進むと +7。</li>
+<li><b>横幅の条件</b>：途中で行の折り返し（7 の次の 8 は次の行）をまたがない。</li>
+</ol>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>今の C.py のエラーの正体：「隣と比べる」と端で範囲外に出る</h3>
+<p>「左隣 +1」「上隣 +7」を調べるとき、<code>B[i][j-1]</code> や <code>B[i-1][j]</code> を使う。ところが <b>j=0（左端）には左隣がなく、i=0（上端）には上隣がない</b>。</p>
+<ul>
+<li><code>B[i][j+1]</code> や <code>B[i+1][j]</code>（右・下と比べる書き方）だと、右端・下端で <b>IndexError</b> が出る。</li>
+<li><code>B[i][j-1]</code> や <code>B[i-1][j]</code>（左・上と比べる書き方）だと、Python では <code>-1</code> が「<b>最後の要素</b>」を意味するので<b>エラーにならず、黙って別の値と比べてしまう</b>。今の C.py が入力例1〜3 すべてで No を出すのはこのため（入力例1 で i=0, j=0 のとき、<code>B[0][-1]</code> = 3 と比べている）。</li>
+</ul>
+<div class="box">
+隣と比べるときは<b>「隣が存在するときだけ比べる」</b>：<br>
+<code>if j &gt; 0 and B[i][j] != B[i][j-1] + 1</code><br>
+<code>if i &gt; 0 and B[i][j] != B[i-1][j] + 7</code><br>
+<code>and</code> は左側が False なら右側を評価しないので、<code>j=0</code> のとき <code>B[i][-1]</code> は使われない。
+</div>
+
+<h3>Q. <code>if j &gt; 0 and B[i][j] != B[i][j-1] + 1</code> は j=0 のときどう動く？</h3>
+<p><b><code>j &gt; 0</code> が False になった時点で、if 文全体が False と決まる。右側の <code>B[i][j-1]</code> は計算されず、if の中身も実行されない。</b></p>
+<p><code>and</code> は「両方 True のときだけ True」。左側が False なら右側が何であっても結果は False なので、Python は右側を<b>見ずに飛ばす</b>（短絡評価）。</p>
+<table>
+<tr><th>j</th><th>① <code>j &gt; 0</code></th><th>② <code>B[i][j] != B[i][j-1] + 1</code></th><th>if 全体</th></tr>
+<tr><td>0</td><td>False</td><td><b>評価されない</b>（<code>B[i][-1]</code> に触れない）</td><td>False → 何もしない</td></tr>
+<tr><td>1 以上</td><td>True</td><td>評価される（左隣が存在する）</td><td>②の結果どおり</td></tr>
+</table>
+<p>つまり左端のマスは「左隣との比較」をスキップする。左端は左隣がないので比べる必要もない、という意味になる。</p>
+<p>確かめ方：</p>
+<pre>def check():
+    print("右側が評価された")
+    return True
+
+j = 0
+if j &gt; 0 and check():   # 何も表示されない
+    pass
+j = 1
+if j &gt; 0 and check():   # 「右側が評価された」と表示される
+    pass</pre>
+<p>注意：順番を逆にして <code>B[i][j] != B[i][j-1] + 1 and j &gt; 0</code> と書くと、先に <code>B[i][-1]</code> が計算されてしまう。<b>「範囲チェックは左に書く」</b>。<code>or</code> も同様で、左側が True なら右側は評価されない。</p>
+
+<h3>もっと楽な方法：隣ではなく「左上」と比べる</h3>
+<p>左上 <code>s = B[0][0]</code> が決まれば、カレンダーの性質から全マスの値が決まる：</p>
+<pre>B[i][j] は s + 7*i + j でなければならない</pre>
+<p>これなら隣を参照しないので、端の場合分けがいらない。</p>
+
+<h3>横幅の条件</h3>
+<p>s が何列目にあるかは <code>(s-1) % 7</code>（0〜6、0 が左端）。そこから M 列とるので、<b><code>(s-1) % 7 + M &lt;= 7</code></b> でなければ右にはみ出して折り返す。</p>
+<table>
+<tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td class="bad">7</td></tr>
+<tr><td class="bad">8</td><td>9</td><td>10</td><td>11</td><td>12</td><td>13</td><td>14</td></tr>
+</table>
+<p>例：B = [[7, 8]] は「右に +1」は満たすが、7 は列 6（右端）なので 6 + 2 = 8 &gt; 7 で No。中身の条件だけでは見抜けない。</p>
+
+<h3>Q. 横幅の条件って？</h3>
+<p><b>「右に +1」の並びでも、カレンダーの右端（7 の倍数）をまたいでいたら切り出しにならない。それを弾く条件。</b></p>
+<p>カレンダー A は 7 列で折り返す：</p>
+<table>
+<tr><th>列 →</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr>
+<tr><th>行0</th><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td class="hl">6</td><td class="hl">7</td></tr>
+<tr><th>行1</th><td class="bad">8</td><td>9</td><td>10</td><td>11</td><td>12</td><td class="hl">13</td><td class="hl">14</td></tr>
+<tr><th>行2</th><td class="bad">15</td><td>16</td><td>17</td><td>18</td><td>19</td><td>20</td><td>21</td></tr>
+</table>
+<p>B = [[6, 7, 8], [13, 14, 15]] を考える。</p>
+<ul>
+<li>横：6→7→8、13→14→15 はすべて +1。</li>
+<li>縦：6→13、7→14、8→15 はすべて +7。</li>
+</ul>
+<p>隣同士の +1 / +7 チェックはすべて通る。しかし A の中で 7 の右隣は存在せず（7 は右端）、8 は<b>次の行の左端</b>にある。青い部分と赤い部分は離れているので、長方形として切り出せない。答えは No。</p>
+<p><b>今の C.py（横と縦の if を分けた版）にこの入力を与えると Yes が出る</b>ことを確認した。[[7, 8]] でも同じく Yes になる。これが残っているバグ。</p>
+
+<h4>どう判定するか</h4>
+<p>B の左上 <code>s = B[0][0]</code> が A の何列目にあるかを求め、そこから M 列とって 7 列に収まるかを見る。</p>
+<ul>
+<li>列番号（0〜6）は <code>(s - 1) % 7</code>。<br>
+例：s=1 → 0、s=7 → 6、s=8 → 0、s=13 → 5。1 始まりの数を 0 始まりにずらしてから 7 で割った余りをとる（<code>s % 7</code> だと 7 が 0 になってしまう）。</li>
+</ul>
+<h4><code>c + M &lt;= 7</code> の意味</h4>
+<p>A の列は 0〜6 の 7 本。</p>
+<p>B の左上が列 c。そこから右へ M 列使う。</p>
+<p>使う列：c, c+1, …, <b>c+M-1</b>（一番右）。</p>
+<p>一番右が 6 以下なら収まる：<code>c + M - 1 &lt;= 6</code></p>
+<p>両辺に 1 を足すと：<code>c + M &lt;= 7</code></p>
+<table>
+<tr><th>c</th><th>M</th><th>使う列</th><th>結果</th></tr>
+<tr><td>0</td><td>3</td><td>0, 1, 2</td><td>収まる</td></tr>
+<tr><td>4</td><td>3</td><td>4, 5, 6</td><td>収まる（ぴったり）</td></tr>
+<tr><td>5</td><td>3</td><td>5, 6, <b class="bad">7</b></td><td>列 7 はない → No</td></tr>
+</table>
+<table>
+<tr><th>B</th><th>s</th><th>c = (s-1)%7</th><th>M</th><th>c + M</th><th>判定</th></tr>
+<tr><td>[[1,2,3],[8,9,10]]</td><td>1</td><td>0</td><td>3</td><td>3</td><td>≤ 7 → OK</td></tr>
+<tr><td>[[6,7,8],[13,14,15]]</td><td>6</td><td>5</td><td>3</td><td>8</td><td>&gt; 7 → No</td></tr>
+<tr><td>[[7,8]]</td><td>7</td><td>6</td><td>2</td><td>8</td><td>&gt; 7 → No</td></tr>
+</table>
+<p>左上の位置さえ収まっていれば、残りのマスは +1 / +7 チェックで左上とつながるので、行ごとにチェックし直す必要はない。今の C.py には、ループの前にこれを足す：</p>
+<pre>if (B[0][0] - 1) % 7 + M &gt; 7:
+    result = "No"</pre>
+
+<h3>計算量</h3>
+<p>全マス 1 回ずつ見るだけで O(NM) ≤ 7×10<sup>4</sup>。</p>
+
+<h2>③ コード</h2>
+<pre>N, M = map(int, input().split())
+B = [list(map(int, input().split())) for _ in range(N)]
+
+s = B[0][0]
+ok = (s - 1) % 7 + M &lt;= 7          # 横幅の条件
+
+for i in range(N):
+    for j in range(M):
+        if B[i][j] != s + 7*i + j:   # 中身の条件
+            ok = False
+
+print("Yes" if ok else "No")</pre>
+
+<h3>今の C.py を直す手順（隣と比べる方針のまま）</h3>
+<p>今のコード：</p>
+<pre>if j &gt; 0 and (B[i][j-1] + 1 != B[i][j] and B[i-1][j] + 7 != B[i][j]):</pre>
+<p>この1行に<b>横のチェックと縦のチェックを詰め込んでいる</b>のが原因。2つは「存在する条件」が違う（横は j&gt;0、縦は i&gt;0）ので、<b>if を2つに分ける</b>。</p>
+
+<p><b>手順1：横と縦を別々の if にする</b></p>
+<table>
+<tr><th></th><th>比べる相手</th><th>相手が存在する条件</th><th>NG の条件</th></tr>
+<tr><td>横</td><td>左隣 <code>B[i][j-1]</code></td><td><code>j &gt; 0</code></td><td><code>B[i][j-1] + 1 != B[i][j]</code></td></tr>
+<tr><td>縦</td><td>上隣 <code>B[i-1][j]</code></td><td><code>i &gt; 0</code></td><td><code>B[i-1][j] + 7 != B[i][j]</code></td></tr>
+</table>
+<p>それぞれ「存在チェック and NG 条件」の形にする。</p>
+<pre>if j &gt; 0 and B[i][j-1] + 1 != B[i][j]:
+    result = "No"
+if i &gt; 0 and B[i-1][j] + 7 != B[i][j]:
+    result = "No"</pre>
+<p>今のコードの <code>(横NG and 縦NG)</code> は「横も縦も両方おかしいときだけ No」になっていた。if を分ければ「どちらか一方でもおかしければ No」になる。</p>
+
+<p><b>手順2：横幅の条件を足す</b>（ループの前に1回だけ）</p>
+<pre>if (B[0][0] - 1) % 7 + M &gt; 7:
+    result = "No"</pre>
+
+<p><b>手順3：flag と break を外す</b>。result を "No" にするだけで十分（最後まで回しても O(NM) で間に合う）。break は二重ループだと抜けるのが内側だけで混乱しやすいので、慣れるまでは使わない方が安全。</p>
+
+<p><b>完成形</b>（入力例1〜3 と [[7, 8]] で正しく動くことを確認済み）：</p>
+<pre>N,M = map(int,input().split())
+B = []
+for i in range(N):
+    b = list(map(int,input().split()))
+    B.append(b)
+
+result = "Yes"
+if (B[0][0] - 1) % 7 + M &gt; 7:          # 横幅の条件
+    result = "No"
+
+for i in range(N):
+    for j in range(M):
+        if j &gt; 0 and B[i][j-1] + 1 != B[i][j]:   # 左隣があれば +1 か
+            result = "No"
+        if i &gt; 0 and B[i-1][j] + 7 != B[i][j]:   # 上隣があれば +7 か
+            result = "No"
+
+print(result)</pre>
+
+<h3>Q. <code>j</code> を <code>range(1, M)</code> にして <code>j &gt; 0</code> を消すのはだめ？</h3>
+<p><b>そのループの中に縦のチェックも入っているなら、だめ。M=1 のとき、縦のチェックが1回も行われない。</b></p>
+<pre>for i in range(N):
+    for j in range(1, M):      # j=0 を飛ばす
+        if B[i][j-1] + 1 != B[i][j]:
+            result = "No"
+        if i &gt; 0 and B[i-1][j] + 7 != B[i][j]:   # ← j=0 列の縦チェックも飛ぶ
+            result = "No"</pre>
+<p><code>range(1, M)</code> で飛ばしたいのは<b>横チェックの j=0 だけ</b>。ところが j=0 のマスにも<b>上隣はある</b>ので、縦チェックは j=0 でも必要。ループごと飛ばすと縦チェックも一緒に消える。</p>
+<ul>
+<li><b>M=1（入力例2：[[1],[2]]）</b>：<code>range(1, 1)</code> は空なので何も調べずに Yes を出す。正解は No。<b>実際に試して誤答を確認した。</b></li>
+<li>M≥2 のときは、0 列目が「1 列目 − 1」という横チェックで間接的に縛られるので、たまたま正しく動く。<b>サンプル1だけ試すと通ってしまう</b>のが怖いところ。</li>
+</ul>
+<div class="box">
+<code>range</code> の開始位置をずらせるのは、<b>そのループの中のチェックが全部同じ条件で飛ばしてよいとき</b>だけ。<br>
+横と縦で飛ばしたい場所が違うなら、ループを分ければ <code>range(1, …)</code> が使える：
+<pre>for i in range(N):
+    for j in range(1, M):          # 横：左隣がある j だけ
+        if B[i][j-1] + 1 != B[i][j]:
+            result = "No"
+for i in range(1, N):              # 縦：上隣がある i だけ
+    for j in range(M):
+        if B[i-1][j] + 7 != B[i][j]:
+            result = "No"</pre>
+これは入力例2 でも正しく No になる。
+</div>
+
+<h3>今の C.py でつまずいている点</h3>
+<div class="ng">
+<ul>
+<li><b>負の添字</b>：上で説明したとおり、<code>j=0</code> で <code>B[i][-1]</code>、<code>i=0</code> で <code>B[-1][...]</code> を参照している。IndexError を避けようとして <code>-1</code> 側にしたなら、エラーが消えただけで判定は壊れている。</li>
+<li><b><code>and</code> と <code>or</code></b>：「横がおかしい <b>または</b> 縦がおかしい」で NG なので <code>or</code>。<code>and</code> だと両方おかしいときしか NG にならない。</li>
+<li><b>縦の比較</b>：<code>B[i-1][j-1] + 7 != B[i][j-1]</code> は列が j-1 にずれている。上隣は <code>B[i-1][j]</code>。</li>
+<li><b>横幅の条件</b>がない。</li>
+</ul>
+</div>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 隣を参照するときは端を疑う</b><br>
+<code>[i+1]</code> は右端・下端で IndexError、<code>[i-1]</code> は左端・上端で<b>エラーなしの誤動作</b>（Python の負の添字）。参照前に <code>i &gt; 0</code> などで存在チェック。
+<br><br>
+<b>2. 規則で全体が決まるなら「基準からの式」で比べる</b><br>
+隣同士を連鎖的に比べる代わりに、基準 1 点から各マスの期待値を式で出す。端の場合分けが消える。
+<pre>期待値 = 基準 + (行の増分)*i + (列の増分)*j</pre>
+<b>3. 「何列目か」は (値-1) % 列数</b><br>
+1 始まりの通し番号を 0 始まりの列に直す定番。行は (値-1) // 列数。
+</div>
+</body>
+</html>
