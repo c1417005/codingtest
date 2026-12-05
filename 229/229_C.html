@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC229 C - Cheese 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+</style>
+</head>
+<body>
+<h1>ABC229 C - Cheese</h1>
+
+<h2>① 目的</h2>
+<p>チーズ i は <b>1g あたり</b>おいしさ A<sub>i</sub>、在庫 B<sub>i</sub> g。</p>
+<p>合計 W g 以下で、おいしさの合計を最大にする。</p>
+<p>ポイント：チーズは<b>1g 単位で好きな量だけ</b>使える。丸ごと1個ではない。</p>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>今の C.py の問題：ナップサック DP ではない</h3>
+<div class="ng">
+<p><b>1. 問題の読み違い</b></p>
+<p>DP は「チーズ i を<b>丸ごと</b>（重さ B<sub>i</sub>、おいしさ A<sub>i</sub>）入れるか入れないか」を考えている。</p>
+<p>実際は「1g あたり A<sub>i</sub>」で「何 g でも」使える。おいしさは A<sub>i</sub> × 使った g。</p>
+<p><b>2. 表が大きすぎる</b></p>
+<p>dp は (N+1) × (W+1) ＝ 最大 3×10<sup>5</sup> × 3×10<sup>8</sup> ≈ 10<sup>14</sup> マス。作れない。</p>
+<p><b>3. DP としてもバグがある</b></p>
+<ul>
+<li><code>range(W)</code> は W を含まない → <code>dp[N][W]</code> が一度も更新されず 0 のまま。入力例1・2 で 0 を出すのはこのため（実行して確認）。</li>
+<li><code>w &lt; weight[i]</code> のとき <code>dp[i+1][w] = dp[i][w]</code> を書いていない → 前の結果が引き継がれない。</li>
+</ul>
+</div>
+
+<h3>Q. 切れないナップサックとして直すなら、この形で合っている？</h3>
+<pre>for i in range(N):
+    for w in range(W+1):
+        if w &gt;= weight[i]:
+            dp[i+1][w] = max(dp[i][w], dp[i][w - weight[i]] + value[i])
+        else:
+            dp[i+1][w] = dp[i][w]</pre>
+<p><b>合っている。</b>全通りを試す総当たりと、小さいランダム入力 100 件で一致を確認した。</p>
+<table>
+<tr><th>w</th><th>入れられる？</th><th>dp[i+1][w]</th></tr>
+<tr><td>w ≥ weight[i]</td><td>○</td><td>入れない dp[i][w] と、入れる dp[i][w-weight[i]] + value[i] の大きい方</td></tr>
+<tr><td>w &lt; weight[i]</td><td>×</td><td>入れない dp[i][w] だけ</td></tr>
+</table>
+<p>if / else で「全部の w に必ず代入する」形になっている。元のコードの抜け（else がない）が埋まった。</p>
+<p>前に示した「先に dp[i][w] を入れてから max をとる」書き方と結果は同じ。分岐が見えるこちらの方が読みやすい。</p>
+
+<h3>正しい考え方：おいしいチーズから順に詰める（貪欲法）</h3>
+<p>1g ずつ乗せると考える。</p>
+<p>どの 1g も重さは同じ。だから<b>1g あたり一番おいしいものから</b>乗せるのが最善。</p>
+<ol>
+<li>A の大きい順に並べる。</li>
+<li>各チーズを、在庫と残り容量の少ない方だけ乗せる：<code>min(B, 残り)</code>。</li>
+<li>残り容量が 0 になったら終わり。</li>
+</ol>
+
+<h3>入力例1（W=5）で追う</h3>
+<table>
+<tr><th>順</th><th>A</th><th>B</th><th>残り</th><th>乗せる g</th><th>おいしさ</th></tr>
+<tr><td>1</td><td>4</td><td>2</td><td>5</td><td>2</td><td>8</td></tr>
+<tr><td>2</td><td>3</td><td>1</td><td>3</td><td>1</td><td>3</td></tr>
+<tr><td>3</td><td>2</td><td>3</td><td>2</td><td>2（在庫 3 だが残り 2）</td><td>4</td></tr>
+</table>
+<p>合計 15。</p>
+
+<h3>Q. C2.py が合わない理由（オーダー以外）</h3>
+<p><b>ソートのキー <code>a / b</code> が間違い。A の大きい順にすべき。</b></p>
+<pre>cheese.sort(key = lambda x:-(x[0]/x[1]))   # a / b の大きい順</pre>
+<p>A は<b>すでに 1g あたり</b>のおいしさ。</p>
+<p>B は在庫の量。おいしさとは関係ない。</p>
+<p>A / B は「1g あたりのおいしさ ÷ 在庫」で、意味のない値。</p>
+<p>（0/1 ナップサックの「価値 ÷ 重さ」と混ざっている。この問題の A は最初から「÷ 重さ」済み。）</p>
+
+<h4>反例</h4>
+<pre>2 1
+10 10
+5 1</pre>
+<table>
+<tr><th>チーズ</th><th>A</th><th>B</th><th>A / B</th></tr>
+<tr><td>1</td><td>10</td><td>10</td><td>1</td></tr>
+<tr><td>2</td><td>5</td><td>1</td><td>5</td></tr>
+</table>
+<p>W=1 なので 1g だけ。正解は A=10 のチーズ1 → <b>10</b>。</p>
+<p>C2.py は A/B の大きいチーズ2 を選ぶ → <b>5</b>（実行して確認）。</p>
+<p>入力例1・2 は、ソート順がずれても同じ量を取る形だったので、たまたま通る。</p>
+
+<h4>直し方</h4>
+<pre>cheese.sort(key = lambda x: -x[0])   # A の大きい順
+# または cheese.sort(reverse=True)</pre>
+<p>while で 1g ずつ足す部分は、合計は正しい。遅いだけ（最大 W = 3×10<sup>8</sup> 回）。</p>
+<p>速くするには <code>take = min(b, W)</code> でまとめて足す（③のコード）。</p>
+
+<h3>なぜ DP がいらない？</h3>
+<table>
+<tr><th></th><th>丸ごと入れる（0/1 ナップサック）</th><th>好きな量だけ（この問題）</th></tr>
+<tr><td>例</td><td>重さ 3 の品を入れると、残り 2 では何も入らない</td><td>残り 2 なら 2g だけ入れればよい</td></tr>
+<tr><td>貪欲</td><td>失敗しうる</td><td><b>常に最善</b></td></tr>
+<tr><td>解法</td><td>DP</td><td>ソート＋貪欲</td></tr>
+</table>
+<p>DP が必要なのは「切れない」から。切れるなら、おいしい順に詰めて隙間が残らない。</p>
+
+<h3>計算量</h3>
+<p>ソート O(N log N)。W の大きさに関係しない。</p>
+
+<h2>③ コード</h2>
+<pre>N, W = map(int, input().split())
+cheese = [tuple(map(int, input().split())) for _ in range(N)]   # (A, B)
+
+cheese.sort(reverse=True)     # A の大きい順（タプルは先頭で比較）
+
+ans = 0
+for a, b in cheese:
+    take = min(b, W)          # 在庫と残り容量の小さい方
+    ans += a * take
+    W -= take
+    if W == 0:
+        break
+
+print(ans)</pre>
+<p>入力例1〜3 で一致を確認済み。</p>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 「1 あたりの価値」＋「好きな量」→ 価値の高い順に貪欲</b>
+<br><br>
+<b>2. DP を使う前に表の大きさを計算する</b><br>
+W ≤ 3×10<sup>8</sup> のような値を添字にした表は作れない。そのときは別の方針を探す。
+<br><br>
+<b>3. 「丸ごと」か「切れる」かを問題文で確認する</b><br>
+「1g あたり」「何 g でも」は切れるサイン。
+<br><br>
+<b>4. 「在庫と残りの小さい方」＝ <code>min(在庫, 残り)</code></b>
+</div>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABC228 C - Final Day 解説</title>
+<style>
+body{font-family:sans-serif;max-width:820px;margin:2em auto;padding:0 1em;line-height:1.7;color:#222}
+h2{border-bottom:2px solid #888;padding-bottom:.2em;margin-top:2em}
+pre{background:#f4f4f4;padding:1em;overflow-x:auto;border-radius:4px}
+code{background:#f4f4f4;padding:0 .3em}
+table{border-collapse:collapse;margin:1em 0}
+td,th{border:1px solid #aaa;padding:.3em .7em;text-align:center}
+.box{background:#fff8e0;border-left:4px solid #e0b000;padding:.6em 1em;margin:1em 0}
+.ng{background:#ffecec;border-left:4px solid #d33;padding:.6em 1em;margin:1em 0}
+</style>
+</head>
+<body>
+<h1>ABC228 C - Final Day</h1>
+<p>可読性のレビューは <code>228_C_review.md</code>。このページは正しさの問題。</p>
+
+<h2>① 目的</h2>
+<p>各生徒が、4日目のあと K 位以内に入る可能性があるかを判定する。</p>
+<p>順位 ＝ 自分より合計点が<b>高い</b>人数 + 1（同点は同順位）。</p>
+
+<h2>② 競技プログラミング的な考え方</h2>
+<h3>一番うまくいく場合だけ考える</h3>
+<p>生徒 i に一番有利な4日目：<b>自分は 300 点、他の全員は 0 点</b>。</p>
+<p>これで K 位以内に入れなければ、どうやっても無理。</p>
+<p>他の人の点は今のまま。自分が K 位以内 ⇔ 自分より高い人が K-1 人以下。</p>
+<p>⇔ <b>自分の点 + 300 ≥ 今の K 位の人の点</b></p>
+<p>（K 位の人と同点なら、その人は「自分より高い人」に入らない。だから ≥。）</p>
+<p>K 位の点は、合計点を降順ソートして <code>[K-1]</code>。</p>
+
+<h3>計算量</h3>
+<p>ソート O(N log N) ＋ 各生徒 O(1)。</p>
+
+<h2>③ コード</h2>
+<h3>今の C.py の問題：ソートしたのに使っていない</h3>
+<div class="ng">
+<pre>sorted_P = sorted(P, reverse=True)
+...
+if pi + 300 >= P[K-1]:        # ← sorted_P[K-1] のつもり</pre>
+<p><code>P[K-1]</code> は「入力で K 番目の生徒の点」。K 位の点ではない。</p>
+</div>
+<p>入力例1〜3 は<b>たまたま通る</b>。反例：</p>
+<pre>2 1
+0 0 0
+300 300 300</pre>
+<table>
+<tr><th>生徒</th><th>合計</th><th>+300</th><th>K 位(1位)の点</th><th>正解</th><th>今の C.py</th></tr>
+<tr><td>1</td><td>0</td><td>300</td><td>900</td><td>No</td><td><b>Yes</b>（P[0]=0 と比べている）</td></tr>
+<tr><td>2</td><td>900</td><td>1200</td><td>900</td><td>Yes</td><td>Yes</td></tr>
+</table>
+<p>実行して確認済み：今の C.py は Yes / Yes を出す。</p>
+
+<h3>修正版</h3>
+<pre>N, K = map(int, input().split())
+total = [sum(map(int, input().split())) for _ in range(N)]
+
+border = sorted(total, reverse=True)[K-1]   # 今の K 位の点
+
+result = []
+for score in total:
+    result.append("Yes" if score + 300 >= border else "No")
+
+print("\n".join(result))</pre>
+<p>直すだけなら、<code>P[K-1]</code> を <code>sorted_P[K-1]</code> に変える1か所。</p>
+
+<h2>④ チャンクとして覚えること</h2>
+<div class="box">
+<b>1. 「可能性があるか」は、一番有利な場合だけ調べる</b><br>
+自分は最大、他は最小。それでダメなら全部ダメ。
+<br><br>
+<b>2. K 位の値 ＝ 降順ソートの [K-1]</b>
+<br><br>
+<b>3. 作った変数を使っているか確認する</b><br>
+ソートした結果に名前（<code>border</code> など）をつけると、取り違えに気づきやすい。<br>
+サンプルが「入力順 ＝ 点数順」に近いと、このバグは通ってしまう。
+</div>
+</body>
+</html>
